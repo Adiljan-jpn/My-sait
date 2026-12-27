@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#4f46e5">
+<title>ТестСкан AI 2.0</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a}
+  .fade-in{animation:fade .22s ease-out}
+  @keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+  .tab-active{color:#4f46e5;border-color:#4f46e5}
+  .drop-active{border-color:#4f46e5;background:#eef2ff}
+  textarea{resize:vertical}
+  button:disabled{opacity:.5;cursor:not-allowed}
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+<div id="toast-container" class="fixed top-4 right-4 z-[80] flex flex-col gap-2 w-[min(92vw,360px)]"></div>
+
+<div id="confirm-modal" class="hidden fixed inset-0 z-[70] bg-slate-950/50 backdrop-blur-sm items-center justify-center p-4">
+ <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+  <h3 id="confirm-title" class="font-semibold text-lg mb-2">Подтверждение</h3>
+  <p id="confirm-message" class="text-sm text-slate-600 mb-5">Вы уверены?</p>
+  <div class="flex justify-end gap-2">
+   <button id="confirm-cancel" class="px-4 py-2 rounded-xl bg-slate-100 text-sm">Отмена</button>
+   <button id="confirm-ok" class="px-4 py-2 rounded-xl bg-red-600 text-white text-sm">Продолжить</button>
+  </div>
+ </div>
+</div>
+
+<header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+ <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+  <div class="flex items-center gap-3 min-w-0">
+   <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white grid place-items-center"><i data-lucide="scan-text"></i></div>
+   <div><h1 class="font-bold tracking-tight">ТестСкан <span class="text-indigo-600">AI</span></h1><p class="text-[10px] text-slate-400">Версия 2.0 · GitHub Pages</p></div>
+  </div>
+  <div class="flex items-center gap-2">
+   <span id="db-status" class="text-[11px] px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">Локальная база</span>
+   <button id="export-btn" class="p-2 rounded-lg hover:bg-slate-100" title="Экспорт базы"><i data-lucide="download" class="w-4 h-4"></i></button>
+  </div>
+ </div>
+ <div class="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+  <button data-tab="scanner" class="tab-btn tab-active border-b-2 px-4 py-3 text-sm font-medium whitespace-nowrap flex items-center gap-2"><i data-lucide="camera" class="w-4 h-4"></i>Сканер</button>
+  <button data-tab="database" class="tab-btn border-b-2 border-transparent px-4 py-3 text-sm font-medium text-slate-600 whitespace-nowrap flex items-center gap-2"><i data-lucide="database" class="w-4 h-4"></i>База <span id="nav-count" class="text-[10px] bg-slate-100 rounded-full px-1.5 py-0.5">0</span></button>
+  <button data-tab="settings" class="tab-btn border-b-2 border-transparent px-4 py-3 text-sm font-medium text-slate-600 whitespace-nowrap flex items-center gap-2"><i data-lucide="settings" class="w-4 h-4"></i>Настройки</button>
+  <button data-tab="guide" class="tab-btn border-b-2 border-transparent px-4 py-3 text-sm font-medium text-slate-600 whitespace-nowrap flex items-center gap-2"><i data-lucide="book-open" class="w-4 h-4"></i>Инструкция</button>
+ </div>
+</header>
+
+<main class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+<section id="tab-scanner" class="tab-content fade-in">
+ <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+  <div class="lg:col-span-5">
+   <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+    <div class="flex justify-between items-center mb-4"><h2 class="font-semibold flex items-center gap-2"><i data-lucide="image" class="w-4 h-4 text-indigo-600"></i>Фотография с вопросами</h2><button id="clear-photo" class="hidden text-xs text-red-600">Очистить</button></div>
+    <div id="dropzone" class="min-h-64 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 flex items-center justify-center p-4 text-center">
+     <div id="photo-placeholder"><i data-lucide="scan" class="w-10 h-10 mx-auto text-indigo-500 mb-3"></i><p class="text-sm font-medium">Загрузите фото или сделайте снимок</p><p class="text-xs text-slate-500 mt-1">Поддерживаются JPG, PNG и WEBP</p></div>
+     <img id="photo-preview" alt="Предпросмотр" class="hidden max-h-80 max-w-full object-contain rounded-lg">
+    </div>
+    <div class="grid grid-cols-2 gap-3 mt-4">
+     <label class="cursor-pointer text-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-2.5 text-sm font-medium"><i data-lucide="camera" class="inline w-4 h-4 mr-1"></i>Камера<input id="camera-input" type="file" accept="image/*" capture="environment" class="hidden"></label>
+     <label class="cursor-pointer text-center border border-slate-300 hover:bg-slate-50 rounded-xl py-2.5 text-sm font-medium"><i data-lucide="upload" class="inline w-4 h-4 mr-1"></i>Галерея<input id="gallery-input" type="file" accept="image/*" class="hidden"></label>
+    </div>
+    <button id="scan-btn" disabled class="w-full mt-4 bg-gradient-to-r from-indigo-600 to-blue-600 text-white rounded-xl py-3 font-semibold text-sm flex items-center justify-center gap-2"><i data-lucide="sparkles" class="w-4 h-4"></i>Распознать вопросы</button>
+    <p class="text-xs text-slate-500 mt-3">В базе: <b id="scanner-count" class="text-slate-800">0 вопросов</b></p>
+   </div>
+   <div class="mt-4 bg-indigo-50 border border-indigo-100 rounded-xl p-4">
+    <p class="text-xs text-indigo-900"><b>Как работает поиск:</b> AI распознаёт вопросы на фото, затем сравнивает их с вашей базой. Если совпадение не найдено, AI может предложить ответ — проверяйте его самостоятельно.</p>
+   </div>
+  </div>
+  <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm min-h-[420px]">
+   <div class="flex items-center justify-between mb-4"><h2 class="font-semibold flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>Результаты</h2><span id="scan-stats" class="hidden text-xs bg-emerald-50 text-emerald-700 px-2 py-1 rounded-full"></span></div>
+   <div id="results-empty" class="h-80 flex flex-col items-center justify-center text-center"><i data-lucide="file-search" class="w-12 h-12 text-slate-300 mb-3"></i><p class="text-sm font-medium">Здесь появятся результаты</p><p class="text-xs text-slate-500 max-w-sm mt-1">Добавьте фото и нажмите «Распознать вопросы».</p></div>
+   <div id="results-loading" class="hidden h-80 flex flex-col items-center justify-center text-center"><div class="w-10 h-10 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin mb-4"></div><b class="text-sm">Анализируем фотографию…</b><p class="text-xs text-slate-500 mt-1">Это может занять несколько секунд</p></div>
+   <div id="results-list" class="hidden space-y-3"></div>
+  </div>
+ </div>
+</section>
+
+<section id="tab-database" class="tab-content hidden fade-in space-y-5">
+ <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+  <h2 class="font-semibold text-lg">Добавление вопросов</h2>
+  <p class="text-xs text-slate-500 mt-1 mb-4">Вставьте вопросы и ключи ответов или импортируйте TXT/CSV. База хранится в браузере этого устройства.</p>
+  <input id="test-name" class="w-full sm:max-w-sm border border-slate-300 rounded-xl px-3 py-2 text-sm mb-4" placeholder="Название теста или варианта">
+  <div class="grid md:grid-cols-2 gap-4">
+   <div><label class="text-sm font-medium block mb-2">Вопросы</label><textarea id="questions-text" rows="9" class="w-full border border-slate-300 rounded-xl p-3 text-xs font-mono" placeholder="1. Столица Казахстана?&#10;А) Алматы&#10;Б) Астана&#10;В) Шымкент"></textarea><label class="mt-2 inline-flex text-xs text-indigo-700 cursor-pointer">Загрузить файл вопросов<input id="questions-file" type="file" accept=".txt,.csv,text/plain,text/csv" class="hidden"></label></div>
+   <div><label class="text-sm font-medium block mb-2">Ключи ответов</label><textarea id="answers-text" rows="9" class="w-full border border-slate-300 rounded-xl p-3 text-xs font-mono" placeholder="Вариант 1: 1-Б, 2-А"></textarea><label class="mt-2 inline-flex text-xs text-emerald-700 cursor-pointer">Загрузить файл ключей<input id="answers-file" type="file" accept=".txt,.csv,text/plain,text/csv" class="hidden"></label></div>
+  </div>
+  <div class="flex flex-wrap gap-2 mt-4">
+   <button id="save-import" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-5 py-2.5 text-sm font-semibold">Связать и сохранить</button>
+   <button id="fill-example" class="bg-indigo-50 text-indigo-700 rounded-xl px-4 py-2.5 text-sm">Вставить пример</button>
+   <button id="clear-fields" class="bg-slate-100 text-slate-700 rounded-xl px-4 py-2.5 text-sm">Очистить поля</button>
+  </div>
+  <div class="border-t border-slate-100 mt-5 pt-5">
+   <h3 class="font-semibold text-sm mb-3">Добавить один вопрос вручную</h3>
+   <div class="grid sm:grid-cols-12 gap-2">
+    <input id="manual-number" class="sm:col-span-2 border rounded-xl px-3 py-2 text-sm" placeholder="№">
+    <input id="manual-question" class="sm:col-span-6 border rounded-xl px-3 py-2 text-sm" placeholder="Текст вопроса">
+    <input id="manual-answer" class="sm:col-span-4 border rounded-xl px-3 py-2 text-sm" placeholder="Правильный ответ">
+   </div>
+   <button id="add-manual" class="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-4 py-2 text-sm">Добавить вопрос</button>
+  </div>
+ </div>
+ <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4"><div><h2 class="font-semibold">Сохранённые вопросы <span id="db-total" class="text-xs bg-indigo-50 text-indigo-700 px-2 py-1 rounded-full">0</span></h2></div><div class="flex gap-2"><input id="db-search" class="border border-slate-300 rounded-xl px-3 py-2 text-sm w-full sm:w-64" placeholder="Поиск…"><button id="clear-db" class="text-red-600 bg-red-50 px-3 py-2 rounded-xl text-xs">Очистить базу</button></div></div>
+  <div id="db-list" class="space-y-3"></div>
+ </div>
+</section>
+
+<section id="tab-settings" class="tab-content hidden fade-in">
+ <div class="max-w-2xl bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+  <h2 class="text-lg font-semibold">Настройки AI</h2>
+  <p class="text-sm text-slate-500 mt-1">Для распознавания фото используется Gemini API.</p>
+  <div class="mt-5">
+   <label for="api-key" class="block text-sm font-medium mb-2">Gemini API-ключ</label>
+   <input id="api-key" type="password" autocomplete="off" spellcheck="false" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" placeholder="Вставьте свой API-ключ">
+   <p class="text-xs text-slate-500 mt-2">Ключ хранится только в памяти текущей вкладки и очищается после перезагрузки страницы. Он всё равно используется в запросе из браузера, поэтому не вводите ключ на чужих устройствах и не публикуйте его.</p>
+   <div class="flex flex-wrap gap-2 mt-3"><button id="toggle-key" class="text-xs bg-slate-100 rounded-lg px-3 py-2">Показать / скрыть</button><button id="clear-key" class="text-xs bg-red-50 text-red-700 rounded-lg px-3 py-2">Очистить ключ</button></div>
+  </div>
+  <div class="border-t border-slate-100 mt-5 pt-5">
+   <h3 class="font-medium text-sm">Модель Gemini</h3>
+   <select id="model-select" class="mt-2 w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"><option value="gemini-2.5-flash">Gemini 2.5 Flash</option><option value="gemini-2.0-flash">Gemini 2.0 Flash</option></select>
+   <p class="text-xs text-slate-500 mt-2">Доступность модели зависит от вашего API-проекта и текущих ограничений Google.</p>
+  </div>
+  <div class="mt-5 bg-amber-50 border border-amber-200 rounded-xl p-4"><p class="text-xs text-amber-900"><b>Важно для GitHub Pages:</b> сайт является публичным статическим приложением. Любой посетитель может изучить его JavaScript. Не встраивайте API-ключ в код или репозиторий. Для общего сайта с единым ключом нужен отдельный защищённый серверный прокси.</p></div>
+ </div>
+</section>
+
+<section id="tab-guide" class="tab-content hidden fade-in space-y-5">
+ <div class="bg-gradient-to-br from-indigo-600 to-blue-700 rounded-2xl p-6 text-white">
+  <h2 class="text-xl font-bold">Инструкция по запуску</h2>
+  <p class="text-sm text-indigo-100 mt-2">Как опубликовать ТестСкан AI на GitHub Pages.</p>
+ </div>
+ <div class="bg-white border border-slate-200 rounded-2xl p-5 space-y-3 text-sm">
+  <h3 class="font-semibold">Публикация сайта</h3>
+  <ol class="list-decimal pl-5 space-y-2 text-slate-600">
+   <li>Сохрани этот файл под именем <b>index.html</b>.</li>
+   <li>Создай репозиторий на GitHub.</li>
+   <li>Загрузи в него файл index.html.</li>
+   <li>Открой Settings → Pages.</li>
+   <li>В разделе Build and deployment выбери Deploy from a branch.</li>
+   <li>Выбери ветку main и папку /(root), затем нажми Save.</li>
+   <li>После публикации открой ссылку GitHub Pages.</li>
+  </ol>
+  <div class="border-t pt-4"><h3 class="font-semibold">Использование</h3><ol class="list-decimal pl-5 space-y-2 text-slate-600 mt-2"><li>Во вкладке «База» добавь вопросы и ключи.</li><li>Во вкладке «Настройки» введи свой Gemini API-ключ.</li><li>Во вкладке «Сканер» загрузи фотографию.</li><li>Нажми «Распознать вопросы» и проверь результаты.</li></ol></div>
+  <div class="border-t pt-4"><h3 class="font-semibold">Резервная копия</h3><p class="text-slate-600 mt-1">Нажми значок загрузки в шапке, чтобы сохранить базу в JSON. Для переноса на другое устройство импортируй этот JSON через кнопку «Импорт базы» ниже.</p><label class="inline-flex mt-3 cursor-pointer bg-indigo-50 text-indigo-700 px-4 py-2 rounded-xl text-xs font-medium">Импорт базы JSON<input id="import-json" type="file" accept=".json,application/json" class="hidden"></label></div>
+ </div>
+</section>
+</main>
+<footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-400">ТестСкан AI 2.0 · Данные базы хранятся локально в браузере</footer>
+
+<script>
+(() => {
+'use strict';
+const STORAGE_KEY = 'testscan_ai_questions_db_v2';
+let questionsDB = [];
+let imageData = null;
+let imageMime = 'image/jpeg';
+let apiKey = '';
+const $ = id => document.getElementById(id);
+
+function toast(message, type='info') {
+ const el=document.createElement('div');
+ const styles={success:'bg-emerald-600',error:'bg-red-600',warning:'bg-amber-500',info:'bg-slate-900'};
+ el.className=`${styles[type]||styles.info} text-white text-sm px-4 py-3 rounded-xl shadow-lg fade-in`;
+ el.textContent=message;$('toast-container').appendChild(el);
+ setTimeout(()=>{el.style.opacity='0';setTimeout(()=>el.remove(),250)},3200);
+}
+function escapeHTML(value) {
+ return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function saveDB() {
+ try { localStorage.setItem(STORAGE_KEY,JSON.stringify(questionsDB)); return true; }
+ catch(e){toast('Не удалось сохранить базу. Возможно, переполнено хранилище браузера.','error');return false;}
+}
+function loadDB() {
+ try {
+  const raw=localStorage.getItem(STORAGE_KEY);
+  const parsed=raw?JSON.parse(raw):[];
+  questionsDB=Array.isArray(parsed)?parsed:[];
+ } catch(e){questionsDB=[];toast('Локальная база повреждена и не была загружена.','warning');}
+ renderDB();
+}
+function updateCounts() {
+ const n=questionsDB.length;
+ $('nav-count').textContent=n;$('db-total').textContent=n;
+ $('scanner-count').textContent=`${n} ${wordForm(n,['вопрос','вопроса','вопросов'])}`;
+ $('db-status').textContent=`Локально · ${n}`;
+}
+function wordForm(n,forms){const n10=n%10,n100=n%100;if(n100>=11&&n100<=14)return forms[2];if(n10===1)return forms[0];if(n10>=2&&n10<=4)return forms[1];return forms[2];}
+function renderDB() {
+ updateCounts();
+ const q=($('db-search').value||'').trim().toLowerCase();
+ const list=questionsDB.filter(x=>(x.text||'').toLowerCase().includes(q)||(x.testName||'').toLowerCase().includes(q));
+ if(!list.length){$('db-list').innerHTML=`<p class="text-center text-sm text-slate-400 py-8">${questionsDB.length?'Ничего не найдено.':'База пока пуста.'}</p>`;return;}
+ $('db-list').innerHTML=list.map(item=>`
+ <article class="border border-slate-200 rounded-xl p-4 bg-slate-50/70">
+  <div class="flex justify-between gap-3">
+   <div class="min-w-0 flex-1">
+    <div class="flex flex-wrap gap-2 items-center mb-2"><span class="text-[10px] font-semibold bg-indigo-50 text-indigo-700 rounded px-2 py-1">${escapeHTML(item.testName||'Тест')}</span><span class="text-xs text-slate-400">№ ${escapeHTML(item.number||'?')}</span>${item.correctText||item.correctAnswer?`<span class="text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded px-2 py-1">Ответ: ${escapeHTML(item.correctLabel||item.correctAnswer||item.correctText)}</span>`:'<span class="text-[10px] bg-amber-100 text-amber-800 rounded px-2 py-1">Без ключа</span>'}</div>
+    <p class="text-sm font-medium">${escapeHTML(item.text)}</p>
+    ${(item.options||[]).length?`<div class="grid sm:grid-cols-2 gap-1.5 mt-2">${item.options.map(o=>`<div class="text-xs rounded-lg border px-2 py-1.5 ${o.label===item.correctLabel?'border-emerald-300 bg-emerald-50':'border-slate-200 bg-white'}">${escapeHTML(o.label)}) ${escapeHTML(o.text)}</div>`).join('')}</div>`:''}
+   </div>
+   <button class="delete-question shrink-0 p-2 text-slate-400 hover:text-red-600" data-id="${escapeHTML(item.id)}" title="Удалить"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+  </div>
+ </article>`).join('');
+ lucide.createIcons();
+}
+function parseQuestions(raw) {
+ const lines=raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ const out=[];let current=null;
+ const qStart=/^(\d+)\s*[.)]\s*(.+)$/;
+ const option=/^([А-ЯЁA-Z0-9])\s*[).]\s*(.+)$/i;
+ for(const line of lines){
+  const qm=line.match(qStart),om=line.match(option);
+  if(qm && !/^[А-ЯЁA-Z]\\s*[).]/i.test(line)){if(current)out.push(current);current={number:qm[1],text:qm[2].trim(),options:[]};}
+  else if(om&&current){current.options.push({label:om[1].toUpperCase(),text:om[2].trim()});}
+  else if(current){if(current.options.length)current.options[current.options.length-1].text+=' '+line;else current.text+=' '+line;}
+ }
+ if(current)out.push(current);
+ return out;
+}
+function parseKeys(raw) {
+ const map={}; if(!raw)return map;
+ const re=/(\d+)\s*[-–—.:)]\s*([А-ЯЁA-Z0-9])/gi;let m;
+ while((m=re.exec(raw))!==null)map[m[1]]=m[2].toUpperCase();
+ return map;
+}
+function addItems(items) {
+ const known=new Set(questionsDB.map(x=>`${x.testName}|${x.number}|${x.text}`));
+ const fresh=items.filter(x=>!known.has(`${x.testName}|${x.number}|${x.text}`));
+ questionsDB=[...fresh,...questionsDB];
+ if(saveDB()){renderDB();toast(`Добавлено вопросов: ${fresh.length}. Дубликатов пропущено: ${items.length-fresh.length}.`,'success');}
+}
+function switchTab(name) {
+ document.querySelectorAll('.tab-content').forEach(el=>el.classList.add('hidden'));
+ $('tab-'+name).classList.remove('hidden');
+ document.querySelectorAll('.tab-btn').forEach(b=>{
+  const active=b.dataset.tab===name;b.classList.toggle('tab-active',active);
+  b.classList.toggle('border-transparent',!active);b.classList.toggle('text-slate-600',!active);
+ });
+}
+document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
+$('db-search').addEventListener('input',renderDB);
+$('db-list').addEventListener('click',async e=>{
+ const btn=e.target.closest('.delete-question');if(!btn)return;
+ const id=btn.dataset.id;const item=questionsDB.find(x=>x.id===id);
+ if(!item)return;
+ if(!await confirmDialog('Удалить вопрос?',`Удалить вопрос № ${item.number}?`))return;
+ questionsDB=questionsDB.filter(x=>x.id!==id);saveDB();renderDB();toast('Вопрос удалён.','success');
+});
+function confirmDialog(title,message){
+ return new Promise(resolve=>{
+  $('confirm-title').textContent=title;$('confirm-message').textContent=message;
+  const modal=$('confirm-modal');modal.classList.remove('hidden');modal.classList.add('flex');
+  const done=v=>{modal.classList.add('hidden');modal.classList.remove('flex');$('confirm-ok').removeEventListener('click',yes);$('confirm-cancel').removeEventListener('click',no);resolve(v);};
+  const yes=()=>done(true),no=()=>done(false);
+  $('confirm-ok').addEventListener('click',yes);$('confirm-cancel').addEventListener('click',no);
+ });
+}
+$('clear-db').addEventListener('click',async()=>{
+ if(!questionsDB.length)return toast('База уже пуста.','info');
+ if(!await confirmDialog('Очистить базу?','Все вопросы, сохранённые в этом браузере, будут удалены.'))return;
+ questionsDB=[];saveDB();renderDB();toast('База очищена.','success');
+});
+$('save-import').addEventListener('click',()=>{
+ const raw=$('questions-text').value.trim();if(!raw)return toast('Сначала добавьте файл или текст с вопросами.','warning');
+ const parsed=parseQuestions(raw);if(!parsed.length)return toast('Не удалось распознать вопросы. Проверьте нумерацию.','error');
+ const keys=parseKeys($('answers-text').value);
+ const testName=$('test-name').value.trim()||'Без названия';
+ const items=parsed.map(q=>{
+  const label=keys[q.number]||'';const option=q.options.find(o=>o.label===label);
+  return {id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random(),testName,number:q.number,text:q.text,options:q.options,correctLabel:label,correctAnswer:label,correctText:option?.text||'',createdAt:Date.now()};
+ });
+ addItems(items);$('questions-text').value='';$('answers-text').value='';$('test-name').value='';
+});
+$('fill-example').addEventListener('click',()=>{
+ $('test-name').value='Демо-тест';
+ $('questions-text').value='1. Какая планета ближе всего к Солнцу?\nА) Венера\nБ) Меркурий\nВ) Марс\nГ) Земля\n\n2. Столица Казахстана?\nА) Алматы\nБ) Шымкент\nВ) Астана\nГ) Караганда\n\n3. Какой элемент обозначается Au?\nА) Серебро\nБ) Алюминий\nВ) Золото\nГ) Медь\n\n4. Сколько будет 7 × 8?\nА) 54\nБ) 56\nВ) 64\nГ) 48\n\n5. Как называется процесс образования органических веществ растениями?\nА) Дыхание\nБ) Испарение\nВ) Фотосинтез\nГ) Брожение\n\n6. Какой океан самый большой?\nА) Атлантический\nБ) Индийский\nВ) Северный Ледовитый\nГ) Тихий';
+ $('answers-text').value='1-Б, 2-В, 3-В, 4-Б, 5-В, 6-Г';toast('Пример из 6 вопросов вставлен.','info');
+});
+$('clear-fields').addEventListener('click',()=>{$('questions-text').value='';$('answers-text').value='';$('test-name').value='';});
+$('add-manual').addEventListener('click',()=>{
+ const text=$('manual-question').value.trim(),answer=$('manual-answer').value.trim();
+ if(!text||!answer)return toast('Заполните вопрос и правильный ответ.','warning');
+ const num=$('manual-number').value.trim()||String(questionsDB.length+1);
+ addItems([{id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),testName:$('test-name').value.trim()||'Добавлено вручную',number:num,text,options:[],correctLabel:answer.length<=2?answer.toUpperCase():'',correctAnswer:answer,correctText:answer,createdAt:Date.now()}]);
+ $('manual-number').value='';$('manual-question').value='';$('manual-answer').value='';
+});
+async function readTextFile(input,target){
+ const file=input.files?.[0];if(!file)return;
+ if(file.size>2*1024*1024){toast('Файл слишком большой (максимум 2 МБ).','warning');input.value='';return;}
+ try{$(target).value=await file.text();toast(`Файл ${file.name} загружен.`,'success');}catch(e){toast('Не удалось прочитать файл.','error');}
+ input.value='';
+}
+$('questions-file').addEventListener('change',e=>readTextFile(e.target,'questions-text'));
+$('answers-file').addEventListener('change',e=>readTextFile(e.target,'answers-text'));
+
+function showImage(file){
+ if(!file||!file.type.startsWith('image/'))return toast('Выберите файл изображения.','warning');
+ if(file.size>12*1024*1024)return toast('Изображение должно быть меньше 12 МБ.','warning');
+ const reader=new FileReader();
+ reader.onload=()=>{
+  const data=reader.result;imageData=String(data).split(',')[1];imageMime=file.type||'image/jpeg';
+  $('photo-preview').src=data;$('photo-preview').classList.remove('hidden');$('photo-placeholder').classList.add('hidden');$('clear-photo').classList.remove('hidden');$('scan-btn').disabled=false;
+ };
+ reader.onerror=()=>toast('Не удалось прочитать изображение.','error');
+ reader.readAsDataURL(file);
+}
+$('camera-input').addEventListener('change',e=>showImage(e.target.files[0]));
+$('gallery-input').addEventListener('change',e=>showImage(e.target.files[0]));
+$('clear-photo').addEventListener('click',()=>{
+ imageData=null;$('photo-preview').src='';$('photo-preview').classList.add('hidden');$('photo-placeholder').classList.remove('hidden');$('clear-photo').classList.add('hidden');$('scan-btn').disabled=true;$('camera-input').value='';$('gallery-input').value='';
+});
+const drop=$('dropzone');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('drop-active');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('drop-active'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('drop-active');showImage(e.dataTransfer.files[0]);});
+
+$('toggle-key').addEventListener('click',()=>{$('api-key').type=$('api-key').type==='password'?'text':'password';});
+$('api-key').addEventListener('input',e=>{apiKey=e.target.value.trim();});
+$('clear-key').addEventListener('click',()=>{apiKey='';$('api-key').value='';toast('Ключ очищен.','info');});
+
+async function callGemini(payload,model,key){
+ const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+ let lastError;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   const data=await response.json().catch(()=>({}));
+   if(response.ok)return data;
+   const message=data.error?.message||`HTTP ${response.status}`;
+   if(response.status===429||response.status>=500){lastError=new Error(message);await new Promise(r=>setTimeout(r,700*(attempt+1)));continue;}
+   throw new Error(message);
+  }catch(err){lastError=err;if(attempt===2)break;await new Promise(r=>setTimeout(r,500*(attempt+1)));}
+ }
+ throw lastError||new Error('Не удалось получить ответ от Gemini.');
+}
+function normalize(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
+function findLocalMatch(question){
+ const target=normalize(question);if(!target)return null;
+ let best=null,bestScore=0;
+ for(const item of questionsDB){
+  const candidate=normalize(item.text);if(!candidate)continue;
+  let score=0;
+  if(candidate===target)score=1;
+  else {
+   const a=new Set(target.split(' ')),b=new Set(candidate.split(' '));
+   const intersection=[...a].filter(x=>b.has(x)).length;
+   score=intersection/Math.max(a.size,b.size,1);
+  }
+  if(score>bestScore){bestScore=score;best=item;}
+ }
+ return bestScore>=0.68?best:null;
+}
+function renderResults(matches){
+ $('results-empty').classList.add('hidden');$('results-loading').classList.add('hidden');
+ const found=matches.filter(x=>x.source==='database').length;
+ $('scan-stats').textContent=`Вопросов: ${matches.length} · Совпадений в базе: ${found}`;$('scan-stats').classList.remove('hidden');
+ $('results-list').innerHTML=matches.map((m,i)=>`
+ <article class="border rounded-xl p-4 ${m.source==='database'?'border-emerald-200 bg-emerald-50/40':'border-amber-200 bg-amber-50/40'}">
+  <div class="flex justify-between gap-2 mb-2"><span class="text-xs font-bold text-slate-400">Вопрос ${i+1}</span><span class="text-[10px] font-semibold rounded-full px-2 py-1 ${m.source==='database'?'bg-emerald-100 text-emerald-800':'bg-amber-100 text-amber-800'}">${m.source==='database'?'Совпадение в базе':'Предложение AI — проверьте'}</span></div>
+  <p class="text-sm font-medium mb-3">${escapeHTML(m.question)}</p>
+  <div class="bg-white border border-slate-200 rounded-lg p-3 text-sm"><b>${escapeHTML(m.answer||'Ответ не найден')}</b>${m.explanation?`<p class="text-xs text-slate-600 mt-1">${escapeHTML(m.explanation)}</p>`:''}</div>
+ </article>`).join('');
+ $('results-list').classList.remove('hidden');lucide.createIcons();
+}
+$('scan-btn').addEventListener('click',async()=>{
+ if(!imageData)return;
+ const key=$('api-key').value.trim();apiKey=key;
+ if(!key){switchTab('settings');toast('Сначала добавьте Gemini API-ключ в настройках.','warning');return;}
+ $('results-empty').classList.add('hidden');$('results-list').classList.add('hidden');$('scan-stats').classList.add('hidden');$('results-loading').classList.remove('hidden');$('scan-btn').disabled=true;
+ try{
+  const dbContext=questionsDB.map(q=>({question:q.text,options:(q.options||[]).map(o=>`${o.label}) ${o.text}`),answer:q.correctText||q.correctAnswer||q.correctLabel||''}));
+  const prompt=`Распознай все тестовые вопросы на изображении. Для каждого вопроса найди наиболее вероятное совпадение в базе. Если точного совпадения нет, реши вопрос самостоятельно, но не выдумывай данные. Если текст нечитаем, укажи это. Верни только JSON-массив объектов формата {"questionText":"...","answer":"...","explanation":"...","databaseIndex":-1}. databaseIndex — индекс совпавшего элемента из базы, либо -1. База: ${JSON.stringify(dbContext)}`;
+  const model=$('model-select').value;
+  const data=await callGemini({contents:[{role:'user',parts:[{text:prompt},{inline_data:{mime_type:imageMime,data:imageData}}]}],generationConfig:{responseMimeType:'application/json',temperature:0.1}},model,key);
+  const raw=data.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'';
+  if(!raw)throw new Error(data.promptFeedback?.blockReason||'Gemini вернул пустой ответ.');
+  let parsed;try{parsed=JSON.parse(raw);}catch{const cleaned=raw.replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();parsed=JSON.parse(cleaned);}
+  if(!Array.isArray(parsed))throw new Error('AI вернул данные в неожиданном формате.');
+  const matches=parsed.map(p=>{
+   const local=findLocalMatch(p.questionText||'');
+   const idx=Number.isInteger(p.databaseIndex)?p.databaseIndex:-1;
+   const indexed=idx>=0?questionsDB[idx]:null;
+   const item=local||indexed;
+   if(item){
+    const answer=item.correctText||item.correctAnswer||item.correctLabel||'Ответ не указан в базе';
+    return {question:p.questionText||item.text,answer,explanation:'Ответ взят из вашей базы: '+(item.testName||'без названия'),source:'database'};
+   }
+   return {question:p.questionText||'Вопрос не распознан',answer:p.answer||'Ответ не найден',explanation:p.explanation||'',source:'ai'};
+  });
+  renderResults(matches);
+ }catch(err){
+  $('results-loading').classList.add('hidden');$('results-empty').classList.remove('hidden');
+  toast(`Ошибка сканирования: ${err.message}`,'error');
+ }finally{$('scan-btn').disabled=!imageData;}
+});
+
+function downloadFile(name,content,type){
+ const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+}
+$('export-btn').addEventListener('click',()=>{
+ downloadFile('testscan-backup.json',JSON.stringify({version:2,exportedAt:new Date().toISOString(),questions:questionsDB},null,2),'application/json');
+ toast('Резервная копия подготовлена.','success');
+});
+$('import-json').addEventListener('change',async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ try{
+  if(file.size>10*1024*1024)throw new Error('Файл слишком большой.');
+  const data=JSON.parse(await file.text());const rows=Array.isArray(data)?data:data.questions;
+  if(!Array.isArray(rows))throw new Error('В файле не найден массив вопросов.');
+  const imported=rows.filter(x=>x&&typeof x.text==='string').map(x=>({...x,id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()}));
+  if(!await confirmDialog('Импорт базы',`Добавить ${imported.length} вопросов к текущей базе?`))return;
+  addItems(imported);
+ }catch(err){toast('Ошибка импорта: '+err.message,'error');}
+ finally{e.target.value='';}
+});
+
+loadDB();lucide.createIcons();
+})();
+</script>
+</body>
+</html>
